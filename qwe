@@ -1,0 +1,133 @@
+-- LocalScript (put in StarterPlayer > StarterPlayerScripts)
+
+local player = game.Players.LocalPlayer
+local character = player.Character or player.CharacterAdded:Wait()
+local workspace = game:GetService("Workspace")
+local runService = game:GetService("RunService")
+
+-- Create ScreenGui and Button
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "TeleportSprayCanGUI"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = player:WaitForChild("PlayerGui")
+
+local frame = Instance.new("Frame")
+frame.Size = UDim2.new(0, 250, 0, 100)
+frame.Position = UDim2.new(0.5, -125, 0.5, -50)
+frame.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+frame.BorderSizePixel = 0
+frame.Parent = screenGui
+
+local uiCorner = Instance.new("UICorner")
+uiCorner.CornerRadius = UDim.new(0, 8)
+uiCorner.Parent = frame
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, 0, 0.4, 0)
+title.BackgroundTransparency = 1
+title.Text = "Teleport Spray Can"
+title.TextColor3 = Color3.fromRGB(255, 255, 255)
+title.TextScaled = true
+title.Font = Enum.Font.GothamBold
+title.Parent = frame
+
+local button = Instance.new("TextButton")
+button.Size = UDim2.new(0.9, 0, 0.5, 0)
+button.Position = UDim2.new(0.05, 0, 0.45, 0)
+button.BackgroundColor3 = Color3.fromRGB(220, 50, 50)
+button.Text = "OFF"
+button.TextColor3 = Color3.fromRGB(255, 255, 255)
+button.TextScaled = true
+button.Font = Enum.Font.GothamBold
+button.Parent = frame
+
+local buttonCorner = Instance.new("UICorner")
+buttonCorner.CornerRadius = UDim.new(0, 6)
+buttonCorner.Parent = button
+
+-- Variables
+local toggled = false
+local connection = nil
+local leftArm = nil
+
+-- Function to find Left Arm
+local function findLeftArm()
+    if character and character:FindFirstChild("Left Arm") then
+        return character["Left Arm"]
+    elseif character and character:FindFirstChild("LeftLowerArm") then -- R15 fallback
+        return character["LeftLowerArm"]
+    end
+    return nil
+end
+
+-- Update character reference
+player.CharacterAdded:Connect(function(newChar)
+    character = newChar
+    leftArm = findLeftArm()
+end)
+
+leftArm = findLeftArm()
+
+-- Main teleport loop function
+local function startTeleportLoop()
+    if connection then return end
+    
+    connection = runService.Heartbeat:Connect(function()
+        if not toggled then return end
+        if not leftArm or not leftArm.Parent then
+            leftArm = findLeftArm()
+            if not leftArm then return end
+        end
+        
+        -- Find all Spray Cans in Workspace.Items
+        local itemsFolder = workspace:FindFirstChild("Items")
+        if not itemsFolder then return end
+        
+        local sprayCans = {}
+        for _, obj in ipairs(itemsFolder:GetDescendants()) do
+            if obj.Name == "Spray Can" or (obj:IsA("Model") and obj.Name:find("Spray Can")) then
+                table.insert(sprayCans, obj)
+            end
+        end
+        
+        if #sprayCans == 0 then return end
+        
+        -- Teleport to each spray can in a cycling manner (or just the first one)
+        -- For smooth looping effect, we'll cycle through them
+        for _, can in ipairs(sprayCans) do
+            local targetPart = can:FindFirstChildWhichIsA("BasePart") or can.PrimaryPart
+            if targetPart then
+                -- Teleport left arm to spray can position + slight offset
+                leftArm.CFrame = targetPart.CFrame * CFrame.new(0, 0, 0) -- Adjust offset if needed
+                wait(0.05) -- Small delay between each spray can for visible looping effect
+            end
+        end
+    end)
+end
+
+local function stopTeleportLoop()
+    if connection then
+        connection:Disconnect()
+        connection = nil
+    end
+end
+
+-- Button toggle
+button.MouseButton1Click:Connect(function()
+    toggled = not toggled
+    
+    if toggled then
+        button.Text = "ON"
+        button.BackgroundColor3 = Color3.fromRGB(50, 220, 50)
+        startTeleportLoop()
+    else
+        button.Text = "OFF"
+        button.BackgroundColor3 = Color3.fromRGB(220, 50, 50)
+        stopTeleportLoop()
+    end
+end)
+
+-- Cleanup
+screenGui.Destroying:Connect(function()
+    stopTeleportLoop()
+end)
